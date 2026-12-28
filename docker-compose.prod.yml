@@ -1,0 +1,29 @@
+# Production stack on the server (/opt/skullking), copied there by .github/workflows/deploy.yml,
+# which also writes IMAGE to /opt/skullking/.env.
+#
+# No port is published: Nginx Proxy Manager reaches it on its own Docker network as skullking:8080.
+
+name: skullking
+
+services:
+  web:
+    image: ${IMAGE:?set by the deploy workflow}
+    container_name: skullking
+    init: true
+    restart: unless-stopped
+    volumes:
+      - data:/data   # player accounts
+    networks:
+      - proxy
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 256
+
+networks:
+  proxy:
+    external: true
+    name: nginx-proxy-manager_default
+
+volumes:
+  data:
