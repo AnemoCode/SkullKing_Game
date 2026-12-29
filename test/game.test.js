@@ -7,18 +7,57 @@ const plays = (...cards) => cards.map((text, p) => {
   const [card, as] = text.split(':');
   return as ? { p, card, as } : { p, card };
 });
-const winner = (...cards) => winningPlay(plays(...cards)).card;
-const bonus = (...cards) => trickBonuses(plays(...cards)).reduce((sum, { points }) => sum + points, 0);
+// Black is trump unless a test says otherwise.
+const winner = (...cards) => winningPlay(plays(...cards), 'black').card;
+const bonus = (...cards) => trickBonuses(plays(...cards), 'black').reduce((sum, { points }) => sum + points, 0);
 
 test('the deck has 70 different cards', () => {
   assert.equal(new Set(makeDeck()).size, 70);
   assert.equal(makeDeck().length, 70);
 });
 
-test('numbers: highest card of the led suit wins, black is trump', () => {
+test('numbers: highest card of the led suit wins, trump beats it', () => {
   assert.equal(winner('green-7', 'green-9', 'purple-14'), 'green-9');
   assert.equal(winner('green-14', 'black-1', 'black-3'), 'black-3');
   assert.equal(winner('escape-1', 'yellow-2', 'green-13'), 'yellow-2');
+});
+
+test('any colour can be trump, and then black is a colour like the others', () => {
+  const trick = plays('black-14', 'green-2', 'green-5', 'yellow-14');
+  assert.equal(winningPlay(trick, 'green').card, 'green-5');
+  assert.equal(winningPlay(trick, 'yellow').card, 'yellow-14');
+  assert.equal(winningPlay(trick, 'purple').card, 'black-14');
+  assert.equal(winningPlay(plays('green-3', 'black-14'), 'purple').card, 'green-3');
+  assert.deepEqual(trickBonuses(trick, 'yellow').map(({ points, text }) => [points, text]), [[10, 'black 14'], [20, 'yellow 14']]);
+});
+
+test('each round turns up a new numbered card that nobody holds', () => {
+  for (let players = 2; players <= 8; players++) {
+    const seen = new Set();
+    for (let n = 0; n < 30; n++) {
+      const game = new Game(players);
+      for (let round = 1; round <= ROUNDS; round++) {
+        assert.match(game.trumpCard, /^(green|yellow|purple|black)-\d+$/);
+        assert.equal(game.trumpCard.split('-')[0], game.trump);
+        const hands = game.players.flatMap(({ hand }) => hand);
+        assert.ok(game.players.every(({ hand }) => hand.length === game.handSize));
+        assert.equal(new Set([...hands, game.trumpCard]).size, hands.length + 1);
+        seen.add(game.trump);
+        if (round < ROUNDS) game.startRound();
+      }
+    }
+    assert.equal(seen.size, 4);
+  }
+});
+
+test('the first card of the round moves on by one player each round', () => {
+  const game = new Game(3);
+  for (let round = 1; round <= ROUNDS; round++) {
+    assert.equal(game.starters.length, round);
+    assert.equal(game.turn, game.starters.at(-1));
+    if (round > 1) assert.equal(game.turn, (game.starters.at(-2) + 1) % 3);
+    if (round < ROUNDS) game.startRound();
+  }
 });
 
 test('special cards beat numbers and each other in a circle', () => {
@@ -83,7 +122,7 @@ for (let players = 2; players <= 8; players++) {
     for (let n = 0; n < 40; n++) {
       const game = new Game(players);
       while (game.phase !== 'gameOver') {
-        if (game.phase === 'bidding') for (const p of game.actors) assert.ok(game.bid(p, botBid(game.players[p].hand, players)));
+        if (game.phase === 'bidding') for (const p of game.actors) assert.ok(game.bid(p, botBid(game.players[p].hand, players, game.trump)));
         else if (game.phase === 'playing') {
           const { p, card, as } = botPlay(game, game.turn);
           assert.ok(game.play(p, card, as));

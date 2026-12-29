@@ -57,7 +57,7 @@ function newDeadline() {
 }
 
 function autoPlay(p) {
-  if (game.phase === 'bidding') return game.bid(p, botBid(game.players[p].hand, seats.length));
+  if (game.phase === 'bidding') return game.bid(p, botBid(game.players[p].hand, seats.length, game.trump));
   const { card, as } = botPlay(game, p);
   return game.play(p, card, as);
 }
@@ -138,13 +138,15 @@ function viewFor(person) {
   Object.assign(view, {
     round: game.round,
     handSize: game.handSize,
+    trumpCard: game.trumpCard,
+    starters: game.starters,
     trickNumber: game.trickNumber,
     turn: game.phase === 'playing' ? game.turn : null,
     trick: game.trick,
     history: game.history,
     msLeft: Math.max(0, deadline - Date.now()),
   });
-  if (game.phase === 'trickEnd') Object.assign(view, { winner: winningPlay(game.trick).p, bonuses: trickBonuses(game.trick) });
+  if (game.phase === 'trickEnd') Object.assign(view, { winner: winningPlay(game.trick, game.trump).p, bonuses: trickBonuses(game.trick, game.trump) });
   if (you >= 0) {
     view.hand = game.players[you].hand;
     view.legal = view.turn === you ? legalCards(view.hand, game.trick) : [];

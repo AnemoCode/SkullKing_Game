@@ -81,13 +81,17 @@ function renderLobby(inGame) {
   $('start').textContent = state.players.length < 2 ? 'Play against three computers' : `Start the game with ${state.players.length} players`;
 }
 
+/** Marks whoever plays the first card of a round. */
+const flag = () => svg('<svg class="flag" viewBox="0 0 20 20" role="img" aria-label="starts the round"><path d="M4 2V19" /><path class="cloth" d="M4 3L18 7.5L4 12Z"/></svg>');
+
 function seatTag(i) {
   const player = state.players[i];
   const bidText = state.phase === 'bidding'
-    ? (player.hasBid ? (player.bid === null ? ['has bid'] : ['bid ', el('b', {}, String(player.bid))]) : ['is thinking'])
+    ? (player.hasBid ? (player.bid === null ? ['has bid'] : ['bid ', el('b', {}, String(player.bid))]) : ['thinking'])
     : [el('span', { className: 'verb' }, 'won '), el('b', {}, String(player.won)), ' of ', el('b', {}, String(player.bid))];
+  const starts = state.starters.at(-1) === i;
   const tag = el('div', { className: 'seat', title: player.away ? `The computer is playing for ${player.name}` : player.bot ? 'Computer player' : '' },
-    el('span', { className: 'who' }, i === state.you ? 'You' : player.name),
+    el('span', { className: 'who' }, starts ? flag() : null, i === state.you ? 'You' : player.name),
     el('span', { className: 'score' }, plain(player.score)),
     el('span', { className: 'bid' }, ...bidText));
   tag.dataset.seat = i;
@@ -110,6 +114,7 @@ function renderTable() {
   collectTrick(); // needs the old seats
   $('seats').replaceChildren(...opponents().map(seatTag));
   $('my-seat').replaceChildren(...(state.you === null ? [] : [seatTag(state.you)]));
+  renderTrump();
   renderPanel();
   renderHand();
   renderTrick();
@@ -117,6 +122,22 @@ function renderTable() {
   turnCompass();
   renderScoreSheet();
   if (state.turn !== state.you) $('tigress').close();
+}
+
+const trumpColour = () => {
+  const [suit] = state.trumpCard.split('-');
+  return suit[0].toUpperCase() + suit.slice(1);
+};
+
+/** The card that was turned up: its colour is trump in this round. */
+function renderTrump() {
+  const box = $('trump');
+  const key = `${state.round}/${state.trumpCard}`;
+  if (box.dataset.key === key) return;
+  box.dataset.key = key;
+  box.title = `${trumpColour()} beats the other colours in this round`;
+  box.replaceChildren(svg(cardSvg(state.trumpCard)), el('p', {}, el('span', {}, 'Trump'), el('b', {}, trumpColour())));
+  if (!calm.matches) box.firstChild.animate([{ transform: 'rotateY(90deg)' }, {}], { duration: 350, delay: 250, easing: 'ease-out', fill: 'backwards' });
 }
 
 function renderStatus() {
@@ -156,6 +177,7 @@ function renderPanel() {
   const content = {
     bidding: () => (me && !me.hasBid ? [
       el('h2', {}, state.handSize === 1 ? 'Will you win this trick?' : `How many of the ${state.handSize} tricks will you win?`),
+      el('p', {}, `${trumpColour()} is trump. `, flag(), ` ${state.starters.at(-1) === you ? 'You play' : `${players[state.starters.at(-1)].name} plays`} the first card.`),
       el('div', { className: 'bids' }, ...Array.from({ length: state.handSize + 1 }, (_, n) =>
         el('button', { ariaLabel: `Bid ${n}`, onclick: () => send('bid', { bid: n }) }, String(n)))),
     ] : [
@@ -204,7 +226,7 @@ function renderScoreSheet() {
   $('score-sheet').replaceChildren(history.length ? el('table', { className: 'sheet' },
     el('thead', {}, el('tr', {}, el('th', {}, 'Round'), ...players.map(({ name }, i) => el('th', { className: mine(i) }, name)))),
     el('tbody', {}, ...history.map((row, r) => el('tr', {}, el('th', {}, String(r + 1)),
-      ...row.map(({ bid, won, points }, i) => el('td', { className: mine(i) },
+      ...row.map(({ bid, won, points }, i) => el('td', { className: mine(i) }, state.starters[r] === i ? flag() : null,
         el('small', {}, `${won} of ${bid} `), el('span', { className: bid === won ? 'good' : 'bad' }, signed(points))))))),
     el('tfoot', {}, el('tr', {}, el('th', {}, 'Total'), ...players.map(({ score }, i) => el('td', { className: mine(i) }, plain(score))))),
   ) : el('p', {}, 'Nothing to count yet. The first scores come after round one.'));

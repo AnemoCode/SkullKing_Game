@@ -90,6 +90,8 @@ nav button:hover:not(:disabled) { background: var(--ink); }
 .seat .who { grid-area: who; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat .bid { grid-area: bid; font-size: 16px; font-variant-numeric: lining-nums; white-space: nowrap; }
 .seat .bid b { font-size: 18px; }
+.flag { width: .95em; height: .95em; margin-right: 4px; vertical-align: -.1em; fill: none; stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; stroke-linecap: round; }
+.flag .cloth { fill: var(--red); stroke-width: 2; }
 .seat.turn { background: var(--gold); }
 .seat.away .who { font-style: italic; opacity: .7; }
 
@@ -117,6 +119,10 @@ nav button:hover:not(:disabled) { background: var(--ink); }
 .bids button:hover { background: #ffc550; }
 
 #me { display: flex; align-items: center; justify-content: center; gap: 16px; padding: 6px 16px 4px; min-height: 64px; }
+#trump { display: flex; align-items: center; gap: 9px; line-height: 1.15; }
+#trump .face { width: 50px; flex: none; filter: drop-shadow(0 2px 0 #0007); }
+#trump span { display: block; font-size: 16px; }
+.results #trump { display: none; }
 #status { font: 700 clamp(20px, 2.2vw, 27px)/1.1 var(--display); text-shadow: 0 2px 0 var(--deep); max-width: 34ch; }
 #status.yours { color: #ffce69; }
 
@@ -176,6 +182,9 @@ table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nu
   .seat .bid { font-size: 14px; } .seat .bid b { font-size: 15px; }
   #my-seat .seat { min-width: 112px; }
   #me { gap: 10px; padding: 4px 10px; }
+  #trump { gap: 6px; font-size: 15px; }
+  #trump .face { width: 40px; }
+  #trump span { font-size: 14px; }
   #panel { padding: 14px; gap: 12px; }
   .bids button { width: 46px; height: 46px; }
   .played figcaption { font-size: 14px; margin-top: 2px; }
