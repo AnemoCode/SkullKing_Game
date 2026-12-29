@@ -22,13 +22,16 @@ test('numbers: highest card of the led suit wins, trump beats it', () => {
   assert.equal(winner('escape-1', 'yellow-2', 'green-13'), 'yellow-2');
 });
 
-test('any colour can be trump, and then black is a colour like the others', () => {
-  const trick = plays('black-14', 'green-2', 'green-5', 'yellow-14');
+test('black beats trump, and trump beats the other colours', () => {
+  const trick = plays('purple-14', 'green-2', 'green-5', 'yellow-14');
   assert.equal(winningPlay(trick, 'green').card, 'green-5');
   assert.equal(winningPlay(trick, 'yellow').card, 'yellow-14');
-  assert.equal(winningPlay(trick, 'purple').card, 'black-14');
-  assert.equal(winningPlay(plays('green-3', 'black-14'), 'purple').card, 'green-3');
-  assert.deepEqual(trickBonuses(trick, 'yellow').map(({ points, text }) => [points, text]), [[10, 'black 14'], [20, 'yellow 14']]);
+  assert.equal(winningPlay(trick, 'black').card, 'purple-14');
+  assert.equal(winningPlay(plays('yellow-14', 'black-1', 'green-9'), 'yellow').card, 'black-1');
+  assert.equal(winningPlay(plays('green-3', 'yellow-13', 'black-2', 'black-4'), 'yellow').card, 'black-4');
+  assert.equal(winningPlay(plays('black-14', 'yellow-14', 'mermaid-1'), 'yellow').card, 'mermaid-1');
+  assert.deepEqual(trickBonuses(trick, 'yellow').map(({ points, text }) => [points, text]), [[10, 'purple 14'], [20, 'yellow 14']]);
+  assert.deepEqual(trickBonuses(plays('black-14', 'yellow-14', 'green-14'), 'yellow').map(({ points }) => points), [20, 20, 10]);
 });
 
 test('each round turns up a new numbered card that nobody holds', () => {

@@ -48,7 +48,8 @@ export function winningPlay(plays, trump) {
   if (first('mermaid')) return first('mermaid');
   const led = ledSuit(plays);
   if (!led) return plays[0]; // nothing but escapes
-  const suit = plays.some(play => suitOf(play.card) === trump) ? trump : led;
+  // Black beats every other colour, then comes trump, then the suit that was led.
+  const suit = ['black', trump].find(suit => plays.some(play => suitOf(play.card) === suit)) ?? led;
   return plays.filter(play => suitOf(play.card) === suit)
     .reduce((best, play) => (valueOf(play.card) > valueOf(best.card) ? play : best));
 }
@@ -60,7 +61,7 @@ export function trickBonuses(plays, trump) {
   const bonuses = [];
   for (const { card } of plays) {
     if (suitOf(card) && valueOf(card) === 14) {
-      bonuses.push({ points: suitOf(card) === trump ? 20 : 10, text: `${suitOf(card)} 14` });
+      bonuses.push({ points: ['black', trump].includes(suitOf(card)) ? 20 : 10, text: `${suitOf(card)} 14` });
     }
   }
   if (winner === 'mermaid' && count('king')) bonuses.push({ points: 40, text: 'mermaid catches the Skull King' });
@@ -74,9 +75,10 @@ export function roundScore({ bid, won, bonus }, round) {
   return won === bid ? 20 * bid + bonus : -10 * Math.abs(won - bid);
 }
 
-/** Sorts a hand: plain colours, trump, special cards. */
+/** Sorts a hand: plain colours, trump, black, special cards. */
 function byHandOrder(trump) {
-  const order = [...SUITS.filter(suit => suit !== trump), trump, 'escape', 'mermaid', 'pirate', 'tigress', 'king'];
+  const plain = SUITS.filter(suit => suit !== trump && suit !== 'black');
+  const order = [...plain, trump, 'black', 'escape', 'mermaid', 'pirate', 'tigress', 'king'];
   const rank = card => order.indexOf(card.split('-')[0]);
   return (a, b) => rank(a) - rank(b) || valueOf(a) - valueOf(b);
 }
@@ -96,7 +98,8 @@ export class Game {
   startRound() {
     this.round++;
     const deck = shuffle(makeDeck(), this.random);
-    // The first numbered card is turned up and stays out of play. Its colour is trump for this round.
+    // The first numbered card is turned up and stays out of play. Its colour is trump for this round:
+    // it beats the others, except black, which is always the best colour.
     [this.trumpCard] = deck.splice(deck.findIndex(suitOf), 1);
     this.trump = suitOf(this.trumpCard);
     // With seven or eight players there are not enough cards for the last rounds.
@@ -166,7 +169,8 @@ export class Game {
 /** Roughly how likely a play is to win a trick, from 0 to 1. */
 function strength(card, as, trump) {
   const suit = suitOf(card);
-  if (suit === trump) return 0.35 + valueOf(card) * 0.035;
+  if (suit === 'black') return 0.35 + valueOf(card) * 0.035;
+  if (suit === trump) return 0.2 + valueOf(card) * 0.035;
   if (suit) return Math.max(0.02, (valueOf(card) - 7) * 0.075);
   return { king: 0.95, pirate: 0.8, mermaid: 0.55, escape: 0 }[roleOf({ card, as })];
 }
@@ -175,8 +179,9 @@ function strength(card, as, trump) {
 function chance(card, n, trump) {
   const suit = suitOf(card);
   const height = valueOf(card) / 14;
-  if (suit === trump) return 1.1 / n + 0.35 * height;
-  if (suit) return Math.max(0.1, 0.75 - 0.08 * n) * height ** (0.9 * (n - 1));
+  if (suit === 'black') return 1.1 / n + 0.35 * height;
+  if (suit === trump) return Math.max(0, 1.3 / n - 0.17) + 0.2 * height ** 2;
+  if (suit) return (trump === 'black' ? 1 : 0.75) * Math.max(0.1, 0.75 - 0.08 * n) * height ** (0.9 * (n - 1));
   return {
     king: 1.07 - 0.05 * n, pirate: 1.04 - 0.03 * n, tigress: 1.04 - 0.03 * n, mermaid: 0.3 + 1 / n, escape: 0,
   }[card.split('-')[0]];

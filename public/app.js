@@ -135,7 +135,7 @@ function renderTrump() {
   const key = `${state.round}/${state.trumpCard}`;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
-  box.title = `${trumpColour()} beats the other colours in this round`;
+  box.title = trumpColour() === 'Black' ? 'Black beats the other colours' : `${trumpColour()} beats the other colours in this round, except black`;
   box.replaceChildren(svg(cardSvg(state.trumpCard)), el('p', {}, el('span', {}, 'Trump'), el('b', {}, trumpColour())));
   if (!calm.matches) box.firstChild.animate([{ transform: 'rotateY(90deg)' }, {}], { duration: 350, delay: 250, easing: 'ease-out', fill: 'backwards' });
 }
@@ -406,6 +406,17 @@ $('specials').append(...[
   ['mermaid-1', 'Mermaids beat all numbers and catch the Skull King, even with pirates around.'],
   ['king', 'The Skull King beats everything except mermaids.'],
 ].map(([card, text]) => el('li', {}, svg(cardSvg(card)), text)));
+
+$('ranking').append(...[
+  [['king'], 'Skull King', 'Only a mermaid beats him.'],
+  [['pirate-1', 'tigress'], 'Pirates', 'Also the Tigress, if you play her as a pirate.'],
+  [['mermaid-1'], 'Mermaids', 'They beat every number. If the Skull King is in the trick, the mermaid wins.'],
+  [['black-14'], 'Black', 'Always the best colour.'],
+  [['yellow-14'], 'Trump colour', 'Green, yellow or purple, whichever is turned up. If black is turned up, there is no other trump.'],
+  [['green-14'], 'The colour that was led', 'The colour of the first numbered card.'],
+  [['purple-14'], 'All other colours', 'They cannot win the trick, not even with a 14.'],
+  [['escape-1'], 'Escape', 'Always loses, unless everyone escapes.'],
+].map(([cards, name, text]) => el('li', {}, el('span', { className: 'cards' }, ...cards.map(card => svg(cardSvg(card)))), el('p', {}, el('b', {}, name), text))));
 
 $('name').value = store.getItem('skullking-name') ?? '';
 $('join').onsubmit = event => {
