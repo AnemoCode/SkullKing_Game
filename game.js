@@ -1,0 +1,199 @@
+// The rules of Skull King. No networking and no timers in here: see server.js.
+//
+// A card is a string: "green-7", "pirate-3", "mermaid-1", "escape-2", "tigress", "king".
+// A play is { p: player index, card, as } where `as` is "pirate" or "escape" for the tigress.
+
+export const ROUNDS = 10;
+export const MAX_PLAYERS = 8;
+export const SUITS = ['green', 'yellow', 'purple', 'black']; // black is trump
+
+export function makeDeck() {
+  const deck = ['tigress', 'king'];
+  for (const suit of SUITS) for (let v = 1; v <= 14; v++) deck.push(`${suit}-${v}`);
+  for (let i = 1; i <= 5; i++) deck.push(`pirate-${i}`, `escape-${i}`);
+  for (let i = 1; i <= 2; i++) deck.push(`mermaid-${i}`);
+  return deck;
+}
+
+export function shuffle(cards, random = Math.random) {
+  const a = [...cards];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+const suitOf = card => (SUITS.includes(card.split('-')[0]) ? card.split('-')[0] : null);
+const valueOf = card => Number(card.split('-')[1]);
+/** "number", "escape", "pirate", "mermaid" or "king": what a play counts as. */
+const roleOf = ({ card, as }) => (suitOf(card) ? 'number' : card === 'tigress' ? as : card.split('-')[0]);
+
+/** The suit to follow, or null when there is none (yet). */
+export function ledSuit(plays) {
+  const first = plays.find(play => roleOf(play) !== 'escape');
+  return first ? suitOf(first.card) : null;
+}
+
+export function legalCards(hand, plays) {
+  const suit = ledSuit(plays);
+  if (!suit || !hand.some(card => suitOf(card) === suit)) return [...hand];
+  return hand.filter(card => suitOf(card) === suit || !suitOf(card));
+}
+
+export function winningPlay(plays) {
+  const first = role => plays.find(play => roleOf(play) === role);
+  if (first('king')) return first('mermaid') ?? first('king');
+  if (first('pirate')) return first('pirate');
+  if (first('mermaid')) return first('mermaid');
+  const led = ledSuit(plays);
+  if (!led) return plays[0]; // nothing but escapes
+  const suit = plays.some(play => suitOf(play.card) === 'black') ? 'black' : led;
+  return plays.filter(play => suitOf(play.card) === suit)
+    .reduce((best, play) => (valueOf(play.card) > valueOf(best.card) ? play : best));
+}
+
+/** Bonus points in a trick, as [{ points, text }]. They only count if the winner meets their bid. */
+export function trickBonuses(plays) {
+  const winner = roleOf(winningPlay(plays));
+  const count = role => plays.filter(play => roleOf(play) === role).length;
+  const bonuses = [];
+  for (const { card } of plays) {
+    if (suitOf(card) && valueOf(card) === 14) {
+      bonuses.push(suitOf(card) === 'black' ? { points: 20, text: 'black 14' } : { points: 10, text: `${suitOf(card)} 14` });
+    }
+  }
+  if (winner === 'mermaid' && count('king')) bonuses.push({ points: 40, text: 'mermaid catches the Skull King' });
+  if (winner === 'king') for (let i = count('pirate'); i > 0; i--) bonuses.push({ points: 30, text: 'Skull King catches a pirate' });
+  if (winner === 'pirate') for (let i = count('mermaid'); i > 0; i--) bonuses.push({ points: 20, text: 'pirate catches a mermaid' });
+  return bonuses;
+}
+
+export function roundScore({ bid, won, bonus }, round) {
+  if (bid === 0) return won === 0 ? 10 * round : -10 * round;
+  return won === bid ? 20 * bid + bonus : -10 * Math.abs(won - bid);
+}
+
+const HAND_ORDER = [...SUITS, 'escape', 'mermaid', 'pirate', 'tigress', 'king'];
+const byHandOrder = (a, b) =>
+  HAND_ORDER.indexOf(a.split('-')[0]) - HAND_ORDER.indexOf(b.split('-')[0]) || valueOf(a) - valueOf(b);
+
+export class Game {
+  /** phase: "bidding" -> "playing" <-> "trickEnd" -> "roundEnd" -> "bidding" ... -> "gameOver" */
+  constructor(playerCount, random = Math.random) {
+    this.random = random;
+    this.players = Array.from({ length: playerCount }, () => ({ score: 0, hand: [], bid: null, won: 0, bonus: 0 }));
+    this.starter = Math.floor(random() * playerCount);
+    this.round = 0;
+    this.history = []; // per round: [{ bid, won, points, total }] by player
+    this.startRound();
+  }
+
+  startRound() {
+    this.round++;
+    const deck = shuffle(makeDeck(), this.random);
+    // With eight players there are not enough cards for the last two rounds.
+    this.handSize = Math.min(this.round, Math.floor(deck.length / this.players.length));
+    for (const player of this.players) {
+      Object.assign(player, { hand: deck.splice(0, this.handSize).sort(byHandOrder), bid: null, won: 0, bonus: 0 });
+    }
+    this.turn = (this.starter + this.round - 1) % this.players.length;
+    this.trick = [];
+    this.trickNumber = 1;
+    this.phase = 'bidding';
+  }
+
+  /** Indexes of the players who have to do something now. */
+  get actors() {
+    if (this.phase === 'bidding') return this.players.flatMap((player, i) => (player.bid === null ? [i] : []));
+    return this.phase === 'playing' ? [this.turn] : [];
+  }
+
+  bid(p, bid) {
+    if (!this.actors.includes(p) || this.phase !== 'bidding') return false;
+    if (!Number.isInteger(bid) || bid < 0 || bid > this.handSize) return false;
+    this.players[p].bid = bid;
+    if (!this.actors.length) this.phase = 'playing';
+    return true;
+  }
+
+  play(p, card, as) {
+    if (this.phase !== 'playing' || p !== this.turn) return false;
+    const { hand } = this.players[p];
+    if (!legalCards(hand, this.trick).includes(card)) return false;
+    if (card === 'tigress' && as !== 'pirate' && as !== 'escape') return false;
+    hand.splice(hand.indexOf(card), 1);
+    this.trick.push(card === 'tigress' ? { p, card, as } : { p, card });
+    if (this.trick.length < this.players.length) {
+      this.turn = (this.turn + 1) % this.players.length;
+    } else {
+      const winner = this.players[winningPlay(this.trick).p];
+      winner.won++;
+      winner.bonus += trickBonuses(this.trick).reduce((sum, { points }) => sum + points, 0);
+      this.phase = 'trickEnd';
+    }
+    return true;
+  }
+
+  /** Clears the table after a trick, and scores the round after the last one. */
+  finishTrick() {
+    if (this.phase !== 'trickEnd') return;
+    this.turn = winningPlay(this.trick).p;
+    this.trick = [];
+    if (this.trickNumber++ < this.handSize) {
+      this.phase = 'playing';
+      return;
+    }
+    this.history.push(this.players.map(player => {
+      const points = roundScore(player, this.round);
+      player.score += points;
+      return { bid: player.bid, won: player.won, points, total: player.score };
+    }));
+    this.phase = this.round === ROUNDS ? 'gameOver' : 'roundEnd';
+  }
+}
+
+// ---- Computer players ----
+
+/** Roughly how likely a play is to win a trick, from 0 to 1. */
+function strength(card, as) {
+  const suit = suitOf(card);
+  if (suit === 'black') return 0.35 + valueOf(card) * 0.035;
+  if (suit) return Math.max(0.02, (valueOf(card) - 7) * 0.075);
+  return { king: 0.95, pirate: 0.8, mermaid: 0.55, escape: 0 }[roleOf({ card, as })];
+}
+
+/** Chance that a card in hand wins a trick, fitted to simulated games with n players. */
+function chance(card, n) {
+  const suit = suitOf(card);
+  const height = valueOf(card) / 14;
+  if (suit === 'black') return 1.1 / n + 0.35 * height;
+  if (suit) return Math.max(0.1, 0.75 - 0.08 * n) * height ** (0.9 * (n - 1));
+  return {
+    king: 1.07 - 0.05 * n, pirate: 1.04 - 0.03 * n, tigress: 1.04 - 0.03 * n, mermaid: 0.3 + 1 / n, escape: 0,
+  }[card.split('-')[0]];
+}
+
+export function botBid(hand, playerCount) {
+  return Math.min(hand.length, Math.round(hand.reduce((sum, card) => sum + chance(card, playerCount), 0)));
+}
+
+export function botPlay(game, p) {
+  const { hand, bid, won } = game.players[p];
+  const options = legalCards(hand, game.trick)
+    .flatMap(card => (card === 'tigress' ? [{ p, card, as: 'pirate' }, { p, card, as: 'escape' }] : [{ p, card }]))
+    .map(play => ({ ...play, strength: strength(play.card, play.as), wins: winningPlay([...game.trick, play]).p === p }))
+    .sort((a, b) => a.strength - b.strength);
+  const winning = options.filter(option => option.wins);
+  const losing = options.filter(option => !option.wins);
+  const isLast = game.trick.length === game.players.length - 1;
+
+  if (won < bid) {
+    if (isLast && winning.length) return winning[0];
+    const strong = winning.filter(option => option.strength >= 0.5);
+    // Must win every trick that is left: throw the strongest card at it.
+    if (winning.length && bid - won >= hand.length) return winning.at(-1);
+    return strong[0] ?? options[0];
+  }
+  return losing.at(-1) ?? options[0];
+}

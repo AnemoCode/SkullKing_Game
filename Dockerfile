@@ -1,36 +1,12 @@
-FROM ubuntu:22.04
-
-ENV DEBIAN_FRONTEND=noninteractive TZ=Etc/UTC
-
-# Install required dependencies
-RUN apt-get update && apt-get install -y \
-    build-essential \
-    qtbase5-dev \
-    qtchooser \
-    qt5-qmake \
-    qtbase5-dev-tools \
-    qttools5-dev \
-    qttools5-dev-tools \
-    libqt5network5 \
-    qtmultimedia5-dev \
-    x11-apps \
-    xvfb \
-    libxcb1 libx11-xcb1 \
-    && rm -rf /var/lib/apt/lists/*
-
+FROM node:24-alpine
 WORKDIR /app
-
-COPY /SkullKing /app
-
-# Verify that g++ is installed
-RUN g++ --version
-
-# Setup Qt project and build
-RUN qmake -project
-RUN sed -i '8 i QT += core gui widgets network' SkullKing.pro
-RUN qmake SkullKing.pro
-RUN make
-
-# Run Xvfb in the background
-CMD Xvfb :1 -screen 0 1024x768x24 & sleep 5 && ./SkullKing
-
+ENV NODE_ENV=production
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev
+COPY game.js server.js ./
+COPY public ./public
+USER node
+EXPOSE 8080
+HEALTHCHECK --interval=15s --timeout=5s --start-period=10s --start-interval=1s \
+    CMD ["wget", "-qO", "/dev/null", "http://127.0.0.1:8080/"]
+CMD ["node", "server.js"]
