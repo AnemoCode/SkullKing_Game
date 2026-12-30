@@ -34,22 +34,31 @@ test('black beats trump, and trump beats the other colours', () => {
   assert.deepEqual(trickBonuses(plays('black-14', 'yellow-14', 'green-14'), 'yellow').map(({ points }) => points), [20, 20, 10]);
 });
 
-test('each round turns up a new numbered card that nobody holds', () => {
+test('without a trump colour the led suit wins, and black still beats it', () => {
+  assert.equal(winningPlay(plays('green-3', 'yellow-14', 'purple-14'), null).card, 'green-3');
+  assert.equal(winningPlay(plays('escape-1', 'green-3', 'yellow-14'), null).card, 'green-3');
+  assert.equal(winningPlay(plays('green-14', 'escape-1', 'black-1'), null).card, 'black-1');
+  assert.equal(winningPlay(plays('escape-2', 'escape-1'), null).card, 'escape-2');
+  assert.equal(winningPlay(plays('green-14', 'mermaid-1'), null).card, 'mermaid-1');
+  assert.deepEqual(trickBonuses(plays('black-14', 'yellow-14'), null).map(({ points }) => points), [20, 10]);
+});
+
+test('each round turns up a card that nobody holds, and any card can come', () => {
   for (let players = 2; players <= 8; players++) {
     const seen = new Set();
-    for (let n = 0; n < 30; n++) {
+    for (let n = 0; n < 60; n++) {
       const game = new Game(players);
       for (let round = 1; round <= ROUNDS; round++) {
-        assert.match(game.trumpCard, /^(green|yellow|purple|black)-\d+$/);
-        assert.equal(game.trumpCard.split('-')[0], game.trump);
+        const [kind] = game.trumpCard.split('-');
+        assert.equal(game.trump, ['green', 'yellow', 'purple', 'black'].includes(kind) ? kind : null);
         const hands = game.players.flatMap(({ hand }) => hand);
         assert.ok(game.players.every(({ hand }) => hand.length === game.handSize));
         assert.equal(new Set([...hands, game.trumpCard]).size, hands.length + 1);
-        seen.add(game.trump);
+        seen.add(kind);
         if (round < ROUNDS) game.startRound();
       }
     }
-    assert.equal(seen.size, 4);
+    assert.equal(seen.size, 9, 'four colours and five kinds of special cards');
   }
 });
 

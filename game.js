@@ -41,6 +41,7 @@ export function legalCards(hand, plays) {
   return hand.filter(card => suitOf(card) === suit || !suitOf(card));
 }
 
+/** `trump` is a suit, or null in a round without a trump colour. */
 export function winningPlay(plays, trump) {
   const first = role => plays.find(play => roleOf(play) === role);
   if (first('king')) return first('mermaid') ?? first('king');
@@ -49,7 +50,7 @@ export function winningPlay(plays, trump) {
   const led = ledSuit(plays);
   if (!led) return plays[0]; // nothing but escapes
   // Black beats every other colour, then comes trump, then the suit that was led.
-  const suit = ['black', trump].find(suit => plays.some(play => suitOf(play.card) === suit)) ?? led;
+  const suit = ['black', trump].find(suit => suit && plays.some(play => suitOf(play.card) === suit)) ?? led;
   return plays.filter(play => suitOf(play.card) === suit)
     .reduce((best, play) => (valueOf(play.card) > valueOf(best.card) ? play : best));
 }
@@ -98,9 +99,9 @@ export class Game {
   startRound() {
     this.round++;
     const deck = shuffle(makeDeck(), this.random);
-    // The first numbered card is turned up and stays out of play. Its colour is trump for this round:
-    // it beats the others, except black, which is always the best colour.
-    [this.trumpCard] = deck.splice(deck.findIndex(suitOf), 1);
+    // One card is turned up and stays out of play. Its colour is trump for this round: it beats the
+    // others, except black, which is always the best colour. A special card means no trump colour.
+    this.trumpCard = deck.pop();
     this.trump = suitOf(this.trumpCard);
     // With seven or eight players there are not enough cards for the last rounds.
     this.handSize = Math.min(this.round, Math.floor(deck.length / this.players.length));
@@ -170,7 +171,7 @@ export class Game {
 function strength(card, as, trump) {
   const suit = suitOf(card);
   if (suit === 'black') return 0.35 + valueOf(card) * 0.035;
-  if (suit === trump) return 0.2 + valueOf(card) * 0.035;
+  if (suit && suit === trump) return 0.2 + valueOf(card) * 0.035;
   if (suit) return Math.max(0.02, (valueOf(card) - 7) * 0.075);
   return { king: 0.95, pirate: 0.8, mermaid: 0.55, escape: 0 }[roleOf({ card, as })];
 }
@@ -180,8 +181,8 @@ function chance(card, n, trump) {
   const suit = suitOf(card);
   const height = valueOf(card) / 14;
   if (suit === 'black') return 1.1 / n + 0.35 * height;
-  if (suit === trump) return Math.max(0, 1.3 / n - 0.17) + 0.2 * height ** 2;
-  if (suit) return (trump === 'black' ? 1 : 0.75) * Math.max(0.1, 0.75 - 0.08 * n) * height ** (0.9 * (n - 1));
+  if (suit && suit === trump) return Math.max(0, 1.3 / n - 0.17) + 0.2 * height ** 2;
+  if (suit) return (!trump || trump === 'black' ? 1 : 0.75) * Math.max(0.1, 0.75 - 0.08 * n) * height ** (0.9 * (n - 1));
   return {
     king: 1.07 - 0.05 * n, pirate: 1.04 - 0.03 * n, tigress: 1.04 - 0.03 * n, mermaid: 0.3 + 1 / n, escape: 0,
   }[card.split('-')[0]];

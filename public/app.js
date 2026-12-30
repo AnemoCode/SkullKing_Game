@@ -124,19 +124,22 @@ function renderTable() {
   if (state.turn !== state.you) $('tigress').close();
 }
 
+/** "Yellow", or null when a special card was turned up. */
 const trumpColour = () => {
   const [suit] = state.trumpCard.split('-');
-  return suit[0].toUpperCase() + suit.slice(1);
+  return ['green', 'yellow', 'purple', 'black'].includes(suit) ? suit[0].toUpperCase() + suit.slice(1) : null;
 };
 
-/** The card that was turned up: its colour is trump in this round. */
+/** The card that was turned up: its colour, if it has one, is trump in this round. */
 function renderTrump() {
   const box = $('trump');
   const key = `${state.round}/${state.trumpCard}`;
   if (box.dataset.key === key) return;
   box.dataset.key = key;
-  box.title = trumpColour() === 'Black' ? 'Black beats the other colours' : `${trumpColour()} beats the other colours in this round, except black`;
-  box.replaceChildren(svg(cardSvg(state.trumpCard)), el('p', {}, el('span', {}, 'Trump'), el('b', {}, trumpColour())));
+  const colour = trumpColour();
+  box.title = !colour ? `${cardName(state.trumpCard)} was turned up: no trump colour in this round`
+    : colour === 'Black' ? 'Black beats the other colours' : `${colour} beats the other colours in this round, except black`;
+  box.replaceChildren(svg(cardSvg(state.trumpCard)), el('p', {}, el('span', {}, 'Trump'), el('b', {}, colour ?? 'None')));
   if (!calm.matches) box.firstChild.animate([{ transform: 'rotateY(90deg)' }, {}], { duration: 350, delay: 250, easing: 'ease-out', fill: 'backwards' });
 }
 
@@ -177,7 +180,7 @@ function renderPanel() {
   const content = {
     bidding: () => (me && !me.hasBid ? [
       el('h2', {}, state.handSize === 1 ? 'Will you win this trick?' : `How many of the ${state.handSize} tricks will you win?`),
-      el('p', {}, `${trumpColour()} is trump. `, flag(), ` ${state.starters.at(-1) === you ? 'You play' : `${players[state.starters.at(-1)].name} plays`} the first card.`),
+      el('p', {}, trumpColour() ? `${trumpColour()} is trump. ` : 'No trump colour this round. ', flag(), ` ${state.starters.at(-1) === you ? 'You play' : `${players[state.starters.at(-1)].name} plays`} the first card.`),
       el('div', { className: 'bids' }, ...Array.from({ length: state.handSize + 1 }, (_, n) =>
         el('button', { ariaLabel: `Bid ${n}`, onclick: () => send('bid', { bid: n }) }, String(n)))),
     ] : [
@@ -412,7 +415,7 @@ $('ranking').append(...[
   [['pirate-1', 'tigress'], 'Pirates', 'Also the Tigress, if you play her as a pirate.'],
   [['mermaid-1'], 'Mermaids', 'They beat every number. If the Skull King is in the trick, the mermaid wins.'],
   [['black-14'], 'Black', 'Always the best colour.'],
-  [['yellow-14'], 'Trump colour', 'Green, yellow or purple, whichever is turned up. If black is turned up, there is no other trump.'],
+  [['yellow-14'], 'Trump colour', 'Green, yellow or purple, whichever is turned up. If black or a special card is turned up, there is none.'],
   [['green-14'], 'The colour that was led', 'The colour of the first numbered card.'],
   [['purple-14'], 'All other colours', 'They cannot win the trick, not even with a 14.'],
   [['escape-1'], 'Escape', 'Always loses, unless everyone escapes.'],
